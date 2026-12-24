@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>UNO Flip! Multiplayer</title>
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --bg-grad: radial-gradient(circle at 50% 25%, #ffffff 0%, #dce4f0 100%);
+      --surface: rgba(255, 255, 255, 0.92);
+      --text: #111827;
+      --muted: #64748b;
+      --border: rgba(15, 23, 42, 0.12);
+      --accent: #e53935;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+    }
+    body.dark-side {
+      --bg: #080b14;
+      --bg-grad: radial-gradient(circle at 50% 25%, #161d33 0%, #070910 100%);
+      --surface: rgba(17, 24, 39, 0.9);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #00f5d4;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg-grad); color: var(--text);
+      overflow: hidden; transition: background 0.45s ease, color 0.3s ease;
+    }
+    .screen { display: none; width: 100%; height: 100%; flex-direction: column; }
+    .screen.active { display: flex; }
+
+    /* Lobby */
+    #lobbyScreen {
+      align-items: center; justify-content: center; padding: 20px; overflow-y: auto;
+    }
+    .panel {
+      width: 100%; max-width: 400px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 22px; padding: 24px;
+      box-shadow: var(--shadow); backdrop-filter: blur(12px);
+    }
+    .logo-title {
+      text-align: center; font-size: 32px; font-weight: 900; letter-spacing: -0.5px;
+      margin: 0 0 6px;
+      background: linear-gradient(135deg, #e53935, #fdd835, #1e88e5);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .subtitle { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--muted); text-transform: uppercase; }
+    .field input {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--border);
+      background: rgba(255,255,255,0.75); color: #111827; font-size: 15px; font-weight: 600; outline: none;
+    }
+    body.dark-side .field input { background: rgba(15,23,42,0.8); color: #f8fafc; }
+    .row-btns { display: flex; gap: 10px; margin-top: 8px; }
+    button {
+      border: none; border-radius: 12px; padding: 12px 16px; font-size: 14px; font-weight: 800;
+      cursor: pointer; transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+    button:active { transform: scale(0.96); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #1e88e5; color: #fff; flex: 1; }
+    .btn-success { background: #43a047; color: #fff; flex: 1; }
+    .btn-danger { background: #e53935; color: #fff; }
+    .btn-warn { background: #fb8c00; color: #fff; }
+
+    #waitingBox { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 16px; display: none; }
+    .room-badge {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(30, 136, 229, 0.12); padding: 10px 14px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .room-code { font-size: 22px; font-weight: 900; letter-spacing: 3px; color: #1e88e5; }
+    .player-list { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
+    .player-list li {
+      padding: 8px 12px; border-radius: 10px; background: rgba(148,163,184,0.12);
+      display: flex; justify-content: space-between; font-size: 14px; font-weight: 700;
+    }
+
+    /* Game Table */
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+      gap: 8px; flex-shrink: 0;
+    }
+    .pill {
+      padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid var(--border);
+    }
+    .side-pill.light { background: #fff; color: #111827; }
+    .side-pill.dark { background: #0f172a; color: #00f5d4; border-color: #00f5d4; box-shadow: 0 0 10px rgba(0,245,212,0.35); }
+    .color-dot {
+      display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; margin-right: 5px;
+      border: 1.5px solid rgba(255,255,255,0.8);
+    }
+
+    .opponents {
+      display: flex; justify-content: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; flex-shrink: 0;
+    }
+    .opp-card {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 6px 12px; min-width: 84px; text-align: center; transition: all 0.25s ease;
+    }
+    .opp-card.active-turn {
+      border-color: var(--accent); box-shadow: 0 0 14px rgba(229,57,53,0.4); transform: translateY(-2px);
+    }
+    body.dark-side .opp-card.active-turn { box-shadow: 0 0 14px rgba(0,245,212,0.45); }
+    .opp-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+    .opp-count { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .uno-tag {
+      display: inline-block; background: #e53935; color: #fff; font-size: 10px; font-weight: 900;
+      padding: 1px 6px; border-radius: 6px; margin-top: 2px;
+    }
+
+    .arena {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 8px; min-height: 0;
+    }
+    .piles { display: flex; align-items: center; justify-content: center; gap: 22px; }
+    .card-slot {
+      width: 94px; height: 141px; border-radius: 10px; position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-img {
+      width: 100%; height: 100%; object-fit: contain; border-radius: 10px;
+      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.28));
+    }
+    .draw-pile { cursor: pointer; transition: transform 0.15s ease; }
+    .draw-pile:active { transform: scale(0.95); }
+    .draw-pile.my-turn-glow { filter: drop-shadow(0 0 12px var(--accent)); }
+    .draw-pile.must-draw { animation: drawPulse 1s infinite ease-in-out; }
+    @keyframes drawPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 10px #ff007f); }
+      50% { transform: scale(1.06); filter: drop-shadow(0 0 22px #00f5d4); }
+    }
+
+    /* Fallback CSS Card Back */
+    .card-back {
+      width: 100%; height: 100%; border-radius: 10px; position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+    }
+    .card-back.light { background: #18181b; border: 4px solid #ffffff; }
+    .card-back.dark { background: #042f2e; border: 4px solid #00f5d4; box-shadow: 0 0 16px rgba(0,245,212,0.4); }
+    .card-back-oval {
+      width: 74%; height: 78%; border-radius: 50%; transform: rotate(28deg);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-back.light .card-back-oval { background: #e53935; border: 3px solid #fff; }
+    .card-back.dark .card-back-oval { background: #0f172a; border: 3px solid #00f5d4; }
+    .card-back-txt {
+      transform: rotate(-28deg); font-weight: 900; font-size: 16px; letter-spacing: 0.5px;
+      color: #fdd835; text-shadow: 1.5px 1.5px 0 #000;
+    }
+
+    .status-banner {
+      font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border); text-align: center;
+      max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .action-bar { display: flex; gap: 8px; align-items: center; justify-content: center; }
+
+    /* Player Hand */
+    .hand-wrap {
+      flex-shrink: 0; background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px;
+      width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .hand-wrap.peeking {
+      border-top: 2px dashed #a855f7;
+      box-shadow: inset 0 4px 18px rgba(168, 85, 247, 0.22);
+    }
+    .hand-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; gap: 6px; flex-wrap: wrap; }
+    .hand-actions-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+    .sort-bar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .sort-bar::-webkit-scrollbar { display: none; }
+    .sort-chip {
+      flex: 0 0 auto; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(148, 163, 184, 0.16); color: var(--muted); border: 1px solid var(--border);
+    }
+    .sort-chip.active { background: #1e88e5; color: #fff; border-color: #60a5fa; }
+    .confirm-bar { display: none; gap: 6px; align-items: center; }
+    .confirm-bar.show { display: flex; }
+    .btn-mini { padding: 6px 11px; border-radius: 10px; font-size: 12px; font-weight: 800; }
+    .btn-peek { background: rgba(168, 85, 247, 0.18); color: var(--text); border: 1px solid rgba(168, 85, 247, 0.55); }
+    .hand-wrap.peeking .btn-peek { background: #9333ea; color: #fff; border-color: #c084fc; }
+    .peek-banner {
+      display: none; font-size: 11px; font-weight: 800; color: #c084fc;
+      background: rgba(168, 85, 247, 0.14); padding: 3px 9px; border-radius: 999px;
+    }
+    .hand-wrap.peeking .peek-banner { display: inline-block; }
+    .turn-indicator { color: var(--accent); }
+    .hand-scroll {
+      display: flex; flex-wrap: nowrap; align-items: flex-end; justify-content: flex-start;
+      gap: 6px; overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch;
+      touch-action: pan-x; min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box;
+      padding: 28px 16px 16px 16px; min-height: 158px; scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+    }
+    .hand-scroll::-webkit-scrollbar { height: 6px; }
+    .hand-scroll::-webkit-scrollbar-track { background: transparent; }
+    .hand-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.55); border-radius: 999px; }
+    .hand-card {
+      flex: 0 0 auto; flex-shrink: 0; width: 74px; height: 111px; border-radius: 8px;
+      transition: transform 0.18s ease, opacity 0.2s ease, filter 0.2s ease;
+      cursor: pointer; position: relative;
+    }
+    .hand-card img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; border-radius: 8px; }
+    .hand-card.playable { transform: translateY(-6px); filter: drop-shadow(0 5px 8px rgba(0,0,0,0.28)); }
+    .hand-card.selected {
+      transform: translateY(-16px) scale(1.05);
+      filter: drop-shadow(0 0 10px #00f5d4);
+      outline: 2.5px solid #00f5d4;
+      outline-offset: 1px;
+    }
+    .hand-card.peek-flip { animation: cardFlipIn 0.28s ease; }
+    @keyframes cardFlipIn {
+      0% { transform: rotateY(90deg) scale(0.95); }
+      100% { transform: rotateY(0deg) scale(1); }
+    }
+    .hand-card.disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 320px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 20px; text-align: center; box-shadow: var(--shadow);
+    }
+    .color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .color-btn { padding: 16px; border-radius: 14px; color: #fff; font-weight: 900; font-size: 14px; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+    .err-msg { color: #ef4444; font-size: 12px; font-weight: 700; text-align: center; margin-top: 8px; min-height: 16px; }
+
+    /* Rules Button & Modal */
+    .rules-btn {
+      padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(30, 136, 229, 0.16); color: var(--text); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .lobby-top-actions { position: absolute; top: 14px; right: 14px; z-index: 2; display: flex; gap: 6px; align-items: center; }
+    .panel { position: relative; }
+    .rules-modal-box {
+      width: 100%; max-width: 460px; max-height: 90vh; background: #0f172a; color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+      display: flex; flex-direction: column; overflow: hidden; text-align: left;
+    }
+    .rules-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.12); background: #0b1120;
+    }
+    .rules-title-wrap { display: flex; flex-direction: column; }
+    .rules-logo {
+      font-size: 16px; font-weight: 900; letter-spacing: 0.5px;
+      background: linear-gradient(135deg, #e53935, #fdd835, #00f5d4);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .rules-subtitle { font-size: 11px; font-weight: 800; color: #94a3b8; letter-spacing: 0.4px; }
+    .rules-close-btn {
+      background: #e53935; color: #fff; padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 900;
+    }
+    .rules-tabs {
+      display: flex; gap: 6px; padding: 10px 12px; overflow-x: auto; scrollbar-width: none;
+      background: #111827; border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0;
+    }
+    .rules-tabs::-webkit-scrollbar { display: none; }
+    .rules-tab {
+      flex: 0 0 auto; padding: 7px 11px; border-radius: 10px; font-size: 11px; font-weight: 800;
+      background: rgba(255,255,255,0.07); color: #cbd5e1; border: 1px solid transparent;
+    }
+    .rules-tab.active { background: #1e88e5; color: #fff; border-color: rgba(255,255,255,0.25); }
+    .rules-body { padding: 14px 16px 20px; overflow-y: auto; font-size: 13px; line-height: 1.5; color: #e2e8f0; }
+    .rules-pane { display: none; }
+    .rules-pane.active { display: block; }
+    .rule-card {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 12px; padding: 11px 13px; margin-bottom: 10px;
+    }
+    .rule-card h4 { margin: 0 0 6px; font-size: 13px; font-weight: 900; color: #fdd835; }
+    .rule-card.dark-box h4 { color: #00f5d4; }
+    .rule-card ul { margin: 0; padding-left: 18px; }
+    .rule-card li { margin-bottom: 5px; }
+    .badge-light { display: inline-block; padding: 2px 7px; border-radius: 6px; background: #fff; color: #111827; font-size: 10px; font-weight: 900; }
+    .badge-dark { display: inline-block; padding: 2px 7px; border-radius: 6px; background: #042f2e; color: #00f5d4; border: 1px solid #00f5d4; font-size: 10px; font-weight: 900; }
+    .rule-cards-row {
+      display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding: 8px 2px 4px; margin-top: 8px;
+      scrollbar-width: none;
+    }
+    .rule-cards-row::-webkit-scrollbar { display: none; }
+    .rule-mini-card {
+      height: 78px; width: auto; flex: 0 0 auto; border-radius: 7px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45); object-fit: contain;
+    }
+    .flip-compare-row {
+      display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px;
+    }
+    .flip-arrow {
+      font-size: 22px; font-weight: 900; color: #fdd835; text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY SCREEN -->
+  <div id="lobbyScreen" class="screen active">
+    <div class="panel">
+      <div class="lobby-top-actions">
+        <button type="button" id="btnLobbyTopLeave" class="rules-btn js-ask-leave" style="display:none;background:rgba(229,57,53,0.2);color:#ef4444;">🚪 Keluar</button>
+        <button type="button" class="rules-btn js-open-rules">❓ Aturan</button>
+      </div>
+      <h1 class="logo-title">UNO FLIP!</h1>
+      <div class="subtitle">Multiplayer Realtime Database</div>
+      <div class="field">
+        <label>Nama Pemain</label>
+        <input id="playerNameInput" type="text" maxlength="16" placeholder="Masukkan nama..." />
+      </div>
+      <div id="joinCreateControls">
+        <div class="field">
+          <label>Kode Room (untuk Gabung)</label>
+          <input id="roomCodeInput" type="text" maxlength="6" placeholder="Contoh: A7K2P" style="text-transform:uppercase" />
+        </div>
+        <div class="row-btns">
+          <button id="btnCreateRoom" class="btn-primary">Buat Room</button>
+          <button id="btnJoinRoom" class="btn-success">Gabung</button>
+        </div>
+      </div>
+      <div id="waitingBox">
+        <div class="room-badge">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--muted)">KODE ROOM</div>
+            <div id="displayRoomCode" class="room-code">-----</div>
+          </div>
+          <button id="btnLeaveRoom" type="button" class="btn-danger js-ask-leave" style="padding:8px 12px;font-size:12px;">Keluar</button>
+        </div>
+        <ul id="playerList" class="player-list"></ul>
+        <button id="btnStartGame" class="btn-success" style="width:100%;display:none;">Mulai Game (Min 2 Pemain)</button>
+        <div id="waitHostHint" style="text-align:center;font-size:12px;color:var(--muted);font-weight:700;">Menunggu host memulai game...</div>
+      </div>
+      <div id="lobbyErr" class="err-msg"></div>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="screen">
+    <div class="top-bar">
+      <div class="pill" id="roomPill">ROOM: -</div>
+      <div class="pill side-pill light" id="sidePill">LIGHT SIDE</div>
+      <div class="pill" id="colorPill"><span class="color-dot" id="colorDot"></span><span id="colorName">-</span></div>
+      <div class="pill" id="dirPill">↻</div>
+      <button type="button" class="rules-btn js-open-rules">❓ Aturan</button>
+      <button type="button" class="rules-btn js-ask-leave" style="background:rgba(229,57,53,0.2);color:#ef4444;">🚪 Keluar</button>
+    </div>
+
+    <div id="opponentsRow" class="opponents"></div>
+
+    <div class="arena">
+      <div id="statusBanner" class="status-banner">Menunggu giliran...</div>
+      <div class="piles">
+        <div id="drawPile" class="card-slot draw-pile" title="Ambil Kartu"></div>
+        <div id="discardPile" class="card-slot"></div>
+      </div>
+      <div class="action-bar">
+        <button id="btnUno" class="btn-warn" style="display:none;">UNO!</button>
+        <button id="btnCatchUno" class="btn-danger" style="display:none;">TANGKAP UNO!</button>
+      </div>
+    </div>
+
+    <div id="handWrap" class="hand-wrap">
+      <div class="hand-header">
+        <span id="myNameLabel">Kartu Kamu</span>
+        <span id="turnLabel" class="turn-indicator"></span>
+      </div>
+      <div class="hand-actions-top">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" id="btnPeekSide" class="btn-mini btn-peek">👁️ Intip Sisi Gelap</button>
+          <span class="peek-banner">Mode Intip (Hanya Tampilan)</span>
+        </div>
+        <div id="confirmBar" class="confirm-bar">
+          <button type="button" id="btnPlaySelected" class="btn-mini btn-success">Keluarkan</button>
+          <button type="button" id="btnCancelSelected" class="btn-mini btn-danger">Batal</button>
+        </div>
+      </div>
+      <div id="sortBar" class="sort-bar">
+        <span style="font-size:11px;font-weight:700;color:var(--muted);">Urut:</span>
+        <button type="button" class="sort-chip active" data-sort="default">Default</button>
+        <button type="button" class="sort-chip" data-sort="color">Warna</button>
+        <button type="button" class="sort-chip" data-sort="value">Angka</button>
+        <button type="button" class="sort-chip" data-sort="pair">Kembar</button>
+      </div>
+      <div id="handScroll" class="hand-scroll"></div>
+    </div>
+  </div>
+
+  <!-- WILD COLOR MODAL -->
+  <div id="colorModal" class="modal-bg">
+    <div class="modal-box">
+      <h3 style="margin:0 0 4px;font-weight:900;">Pilih Warna</h3>
+      <div style="font-size:12px;color:var(--muted);" id="colorModalSub">Pilih warna aktif berikutnya</div>
+      <div id="colorGrid" class="color-grid"></div>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="rulesModal" class="modal-bg">
+    <div class="rules-modal-box">
+      <div class="rules-header">
+        <div class="rules-title-wrap">
+          <span class="rules-logo">UNO FLIP!</span>
+          <span class="rules-subtitle">ATURAN PERMAINAN (HOUSE RULES)</span>
+        </div>
+        <button type="button" id="btnCloseRules" class="rules-close-btn">✕ Tutup</button>
+      </div>
+      <div class="rules-tabs">
+        <button type="button" class="rules-tab active" data-tab="paneSides">Sistem 2 Sisi</button>
+        <button type="button" class="rules-tab" data-tab="paneActions">Kartu Aksi</button>
+        <button type="button" class="rules-tab" data-tab="paneHouse">House Rules</button>
+        <button type="button" class="rules-tab" data-tab="panePlay">Cara Bermain</button>
+      </div>
+      <div class="rules-body">
+        <div id="paneSides" class="rules-pane active">
+          <div class="rule-card">
+            <h4><span class="badge-light">LIGHT SIDE</span> Sisi Terang (Awal Permainan)</h4>
+            <p style="margin:0;">Permainan selalu dimulai di <b>Light Side</b> (warna Merah, Kuning, Hijau, Biru) dengan hukuman ringan seperti +1 dan Skip biasa.</p>
+            <div class="rule-cards-row">
+              <img src="cards/light_red_7.png" class="rule-mini-card" alt="Light Red 7" />
+              <img src="cards/light_yellow_draw1.png" class="rule-mini-card" alt="Light Yellow +1" />
+              <img src="cards/light_green_skip.png" class="rule-mini-card" alt="Light Green Skip" />
+              <img src="cards/light_blue_reverse.png" class="rule-mini-card" alt="Light Blue Reverse" />
+              <img src="cards/light_wild_draw2.png" class="rule-mini-card" alt="Light Wild +2" />
+            </div>
+          </div>
+          <div class="rule-card dark-box">
+            <h4><span class="badge-dark">DARK SIDE</span> Sisi Gelap (Efek Brutal)</h4>
+            <p style="margin:0;">Saat kartu <b>Dark Side</b> aktif (Teal, Pink, Orange, Purple), seluruh aksi menjadi jauh lebih keras: +5, Skip Everyone, dan Wild Draw Color.</p>
+            <div class="rule-cards-row">
+              <img src="cards/dark_teal_1.png" class="rule-mini-card" alt="Dark Teal 1" />
+              <img src="cards/dark_pink_draw5.png" class="rule-mini-card" alt="Dark Pink +5" />
+              <img src="cards/dark_orange_skip_all.png" class="rule-mini-card" alt="Dark Orange Skip All" />
+              <img src="cards/dark_purple_reverse.png" class="rule-mini-card" alt="Dark Purple Reverse" />
+              <img src="cards/dark_wild_draw_color.png" class="rule-mini-card" alt="Dark Wild Draw Color" />
+            </div>
+          </div>
+          <div class="rule-card">
+            <h4>🔄 Efek Kartu FLIP</h4>
+            <p style="margin:0;">Setiap kali kartu <b>FLIP</b> dimainkan, <b>seluruh kartu di tangan semua pemain, dek ambil, dan tumpukan buang langsung dibalik</b> ke sisi sebaliknya (Light ↔ Dark), dan warna aktif berubah mengikuti sisi baru.</p>
+            <div class="flip-compare-row">
+              <img src="cards/light_red_flip.png" class="rule-mini-card" alt="Light Flip" />
+              <span class="flip-arrow">⇄</span>
+              <img src="cards/dark_teal_flip.png" class="rule-mini-card" alt="Dark Flip" />
+            </div>
+          </div>
+        </div>
+
+        <div id="paneActions" class="rules-pane">
+          <div class="rule-card">
+            <h4>☀️ Kartu Aksi Light Side</h4>
+            <ul>
+              <li><b>+1 (Draw One)</b>: Pemain berikutnya ambil 1 kartu &amp; giliran dilewati.</li>
+              <li><b>Reverse</b>: Membalik arah giliran (jika 2 pemain, berlaku seperti Skip).</li>
+              <li><b>Skip</b>: Melewati giliran 1 pemain berikutnya.</li>
+              <li><b>Flip</b>: Membalik permainan dari Light Side ke Dark Side.</li>
+              <li><b>Wild</b>: Bebas pilih warna aktif baru (Red/Yellow/Green/Blue).</li>
+              <li><b>Wild +2 (Draw Two)</b>: Pilih warna, pemain berikutnya ambil 2 kartu &amp; dilewati.</li>
+            </ul>
+            <div class="rule-cards-row">
+              <img src="cards/light_yellow_draw1.png" class="rule-mini-card" alt="+1" />
+              <img src="cards/light_blue_reverse.png" class="rule-mini-card" alt="Reverse" />
+              <img src="cards/light_green_skip.png" class="rule-mini-card" alt="Skip" />
+              <img src="cards/light_red_flip.png" class="rule-mini-card" alt="Flip" />
+              <img src="cards/light_wild.png" class="rule-mini-card" alt="Wild" />
+              <img src="cards/light_wild_draw2.png" class="rule-mini-card" alt="Wild +2" />
+            </div>
+          </div>
+          <div class="rule-card dark-box">
+            <h4>🌙 Kartu Aksi Dark Side</h4>
+            <ul>
+              <li><b>+5 (Draw Five)</b>: Pemain berikutnya ambil 5 kartu &amp; giliran dilewati.</li>
+              <li><b>Reverse</b>: Membalik arah giliran pemain.</li>
+              <li><b>Skip All (Skip Everyone)</b>: Melewati <b>semua</b> lawan, giliran langsung kembali ke pelempar kartu.</li>
+              <li><b>Flip</b>: Membalik permainan kembali ke Light Side.</li>
+              <li><b>Wild</b>: Bebas pilih warna aktif baru (Teal/Pink/Orange/Purple).</li>
+              <li><b>Wild Draw Color</b>: Pilih warna; pemain berikutnya wajib menekan <b>Ambil Kartu</b> satu per satu hingga mendapat kartu dengan warna tersebut, lalu gilirannya dilewati.</li>
+            </ul>
+            <div class="rule-cards-row">
+              <img src="cards/dark_pink_draw5.png" class="rule-mini-card" alt="+5" />
+              <img src="cards/dark_purple_reverse.png" class="rule-mini-card" alt="Reverse" />
+              <img src="cards/dark_orange_skip_all.png" class="rule-mini-card" alt="Skip All" />
+              <img src="cards/dark_teal_flip.png" class="rule-mini-card" alt="Flip" />
+              <img src="cards/dark_wild.png" class="rule-mini-card" alt="Dark Wild" />
+              <img src="cards/dark_wild_draw_color.png" class="rule-mini-card" alt="Wild Draw Color" />
+            </div>
+          </div>
+        </div>
+
+        <div id="paneHouse" class="rules-pane">
+          <div class="rule-card">
+            <h4>1. STACKING (+1, +2, +5)</h4>
+            <p style="margin:0;">Kartu penalti dapat ditumpuk ke pemain berikutnya <b>hanya dengan kartu penalti yang jenisnya persis sama</b> (<code>+1 → +1</code>, <code>+2 → +2</code>, <code>+5 → +5</code>). Jika tidak bisa/tidak mau membalas, tekan <b>Ambil Kartu</b> untuk mengambil seluruh total akumulasi penalti dan giliran dilewati.</p>
+          </div>
+          <div class="rule-card">
+            <h4>2. AUTO-PASS</h4>
+            <p style="margin:0;">Setelah menekan tombol <b>Ambil Kartu</b> pada dek, giliran langsung selesai dan otomatis berpindah ke pemain berikutnya.</p>
+          </div>
+          <div class="rule-card">
+            <h4>3. TANGKAP UNO!</h4>
+            <p style="margin:0;">Tombol <b>UNO!</b> aktif saat kartu tersisa 1–2. Jika kartu tersisa 1 dan pemain lupa menekan <b>UNO!</b>, lawan dapat menekan <b>TANGKAP UNO!</b> untuk memberi penalti +2 kartu.</p>
+          </div>
+          <div class="rule-card">
+            <h4>4. WILD BEBAS</h4>
+            <p style="margin:0;">Kartu <b>Wild +2</b> dan <b>Wild Draw Color</b> bebas dimainkan kapan saja saat giliranmu, tanpa harus kehabisan warna yang cocok.</p>
+          </div>
+          <div class="rule-card">
+            <h4>5. TUMPUK KARTU KEMBAR (MULTI-CARD STACKING)</h4>
+            <ul>
+              <li>Kartu dengan <b>angka/jenis sama</b> (<code>1–9</code>, <code>+1</code>, <code>+5</code>, <code>Skip</code>, <code>Skip All</code>, <code>Reverse</code>, <code>Flip</code>, <code>Wild</code>, <code>Wild +2</code>) boleh dipilih dan dikeluarkan bersamaan, meski warnanya berbeda.</li>
+              <li><b>Wild Draw Color</b> hanya boleh dikeluarkan <b>1 kartu</b> per giliran.</li>
+              <li><b>Tumpuk Flip</b>: Jumlah <b>ganjil</b> (1x/3x) membalik sisi permainan; jumlah <b>genap</b> (2x/4x) sisi tetap semula.</li>
+              <li><b>Tumpuk Reverse</b>: &gt;2 pemain (ganjil balik arah, genap arah tetap); 2 pemain (ganjil giliran kembali ke pelempar, genap giliran pindah ke lawan).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div id="panePlay" class="rules-pane">
+          <div class="rule-card">
+            <h4>Alur Singkat Permainan</h4>
+            <ul>
+              <li>Setiap pemain mendapat <b>7 kartu awal</b> di sisi Light Side.</li>
+              <li>Saat giliranmu, mainkan kartu yang cocok <b>Warna</b>, <b>Angka/Simbol</b>, atau gunakan kartu <b>Wild</b>.</li>
+              <li>Jika tidak ada kartu yang cocok, tekan <b>Dek Ambil Kartu</b> di tengah meja untuk mengambil 1 kartu.</li>
+              <li>Tekan <b>UNO!</b> saat kartu tinggal 1–2 agar tidak kena penalti tangkap lawan.</li>
+              <li>Pemain pertama yang berhasil menghabiskan seluruh kartunya menjadi <b>Pemenang</b>!</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEAVE CONFIRM MODAL -->
+  <div id="leaveModal" class="modal-bg">
+    <div class="modal-box">
+      <h3 style="margin:0 0 8px;font-weight:900;">Keluar Room?</h3>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:16px;">Yakin ingin keluar dari room?</div>
+      <div class="row-btns">
+        <button type="button" id="btnCancelLeave" class="btn-primary">Batal</button>
+        <button type="button" id="btnConfirmLeave" class="btn-danger" style="flex:1;">Ya, Keluar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WIN MODAL -->
+  <div id="winModal" class="modal-bg">
+    <div class="modal-box">
+      <div style="font-size:40px;margin-bottom:6px;">🏆</div>
+      <h2 id="winTitle" style="margin:0 0 6px;font-weight:900;">Pemenang!</h2>
+      <div id="winSub" style="font-size:13px;color:var(--muted);margin-bottom:16px;"></div>
+      <div class="row-btns">
+        <button id="btnPlayAgain" class="btn-success" style="display:none;">Main Lagi</button>
+        <button id="btnBackLobby" class="btn-primary">Kembali ke Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, update, onValue, off, runTransaction, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB63ZD7pjGl-5rwThm606VEXVpsz-XUIsI",
+      authDomain: "unoo-a2d47.firebaseapp.com",
+      databaseURL: "https://unoo-a2d47-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "unoo-a2d47",
+      storageBucket: "unoo-a2d47.firebasestorage.app",
+      messagingSenderId: "343136545885",
+      appId: "1:343136545885:web:eaf85a46033bf246dcb1b4"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const LIGHT_COLORS = ["red", "yellow", "green", "blue"];
+    const DARK_COLORS = ["teal", "pink", "orange", "purple"];
+    const COLOR_HEX = {
+      red: "#e53935", yellow: "#fdd835", green: "#43a047", blue: "#1e88e5",
+      teal: "#00897b", pink: "#d81b60", orange: "#fb8c00", purple: "#8e24aa"
+    };
+
+    // Player identity persisted locally for WebView reconnects
+    let myId = localStorage.getItem("uno_flip_pid");
+    if (!myId) {
+      myId = "p_" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem("uno_flip_pid", myId);
+    }
+
+    const $ = (id) => document.getElementById(id);
+    $("playerNameInput").value = localStorage.getItem("uno_flip_name") || "";
+
+    let currentRoom = null;
+    let roomListener = null;
+    let latestRoomData = null;
+    let selectedIndices = [];
+    let isPeeking = false;
+    let lastPeekTrigger = false;
+    let prevHandCount = null;
+    let handSortMode = "default";
+
+    const COLOR_RANK = { red: 0, yellow: 1, green: 2, blue: 3, teal: 0, pink: 1, orange: 2, purple: 3, wild: 4 };
+    const VALUE_RANK = {
+      "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
+      "draw1": 10, "draw5": 10, "skip": 11, "skip_all": 11, "reverse": 12, "flip": 13,
+      "wild": 14, "wild_draw2": 15, "wild_draw_color": 16
+    };
+
+    function getSortedHandItems(hand, side, mode) {
+      const items = hand.map((card, origIndex) => ({ card, origIndex, face: parseCardFace(card[side]) }));
+      if (mode === "default") return items;
+      const cRank = (f) => COLOR_RANK[f.color] ?? 9;
+      const vRank = (f) => VALUE_RANK[f.value] ?? 99;
+      if (mode === "color") {
+        return items.sort((a, b) => (cRank(a.face) - cRank(b.face)) || (vRank(a.face) - vRank(b.face)) || (a.origIndex - b.origIndex));
+      }
+      if (mode === "value") {
+        return items.sort((a, b) => (vRank(a.face) - vRank(b.face)) || (cRank(a.face) - cRank(b.face)) || (a.origIndex - b.origIndex));
+      }
+      if (mode === "pair") {
+        const counts = {};
+        items.forEach((it) => { counts[it.face.value] = (counts[it.face.value] || 0) + 1; });
+        return items.sort((a, b) => {
+          const fa = counts[a.face.value] > 1 ? counts[a.face.value] : 0;
+          const fb = counts[b.face.value] > 1 ? counts[b.face.value] : 0;
+          return (fb - fa) || (vRank(a.face) - vRank(b.face)) || (cRank(a.face) - cRank(b.face)) || (a.origIndex - b.origIndex);
+        });
+      }
+      return items;
+    }
+
+    function spawnFlyingCard(fromRect, toRect, innerHTML, { duration = 280, delay = 0, endScale = 0.9, endRotate = 0, endOpacity = 0.9 } = {}) {
+      if (!fromRect || !toRect || fromRect.width === 0 || toRect.width === 0) return;
+      const el = document.createElement("div");
+      el.style.cssText = `position:fixed;left:0;top:0;width:${fromRect.width}px;height:${fromRect.height}px;pointer-events:none;z-index:9999;will-change:transform,opacity;transform-origin:center center;`;
+      el.style.transform = `translate3d(${fromRect.left}px, ${fromRect.top}px, 0) scale(1) rotate(0deg)`;
+      el.style.opacity = "1";
+      el.innerHTML = innerHTML;
+      document.body.appendChild(el);
+
+      const dx = toRect.left + (toRect.width - fromRect.width) / 2;
+      const dy = toRect.top + (toRect.height - fromRect.height) / 2;
+
+      const startAnim = () => {
+        requestAnimationFrame(() => {
+          el.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${duration}ms ease`;
+          el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${endScale}) rotate(${endRotate}deg)`;
+          el.style.opacity = String(endOpacity);
+        });
+      };
+      if (delay > 0) setTimeout(startAnim, delay);
+      else startAnim();
+
+      const cleanup = () => { if (el.parentNode) el.remove(); };
+      el.addEventListener("transitionend", cleanup, { once: true });
+      setTimeout(cleanup, duration + delay + 90);
+    }
+
+    function animatePlayCards(indices, side, hand) {
+      const toRect = $("discardPile").getBoundingClientRect();
+      indices.forEach((idx, i) => {
+        const cardEl = document.querySelector(`.hand-card[data-idx="${idx}"]`);
+        const fromRect = cardEl ? cardEl.getBoundingClientRect() : $("handScroll").getBoundingClientRect();
+        const card = hand[idx];
+        if (!card) return;
+        const rot = (i % 2 === 0 ? -1 : 1) * 6;
+        spawnFlyingCard(
+          fromRect,
+          toRect,
+          `<img src="cards/${card[side]}.png" class="card-img" style="width:100%;height:100%;object-fit:contain;" />`,
+          { duration: 280, delay: i * 60, endScale: 1.08, endRotate: rot, endOpacity: 0.95 }
+        );
+      });
+    }
+
+    function animateDrawCards(count, side) {
+      const fromRect = $("drawPile").getBoundingClientRect();
+      const handRect = $("handScroll").getBoundingClientRect();
+      const toRect = {
+        left: handRect.left + Math.max(0, handRect.width / 2 - 37),
+        top: handRect.top + 28,
+        width: 74,
+        height: 111
+      };
+      const n = Math.min(count, 5);
+      for (let i = 0; i < n; i++) {
+        spawnFlyingCard(
+          fromRect,
+          toRect,
+          renderCardBackHTML(side),
+          { duration: 260, delay: i * 70, endScale: 0.78, endRotate: (i - (n - 1) / 2) * 4, endOpacity: 0.85 }
+        );
+      }
+    }
+
+    function showErr(msg) { $("lobbyErr").textContent = msg || ""; }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function buildDualDeck() {
+      const lightFaces = [];
+      for (const c of LIGHT_COLORS) {
+        for (let n = 1; n <= 9; n++) {
+          lightFaces.push(`light_${c}_${n}`, `light_${c}_${n}`);
+        }
+        for (const act of ["draw1", "reverse", "skip", "flip"]) {
+          lightFaces.push(`light_${c}_${act}`, `light_${c}_${act}`);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        lightFaces.push("light_wild", "light_wild_draw2");
+      }
+
+      const darkFaces = [];
+      for (const c of DARK_COLORS) {
+        for (let n = 1; n <= 9; n++) {
+          darkFaces.push(`dark_${c}_${n}`, `dark_${c}_${n}`);
+        }
+        for (const act of ["draw5", "reverse", "skip_all", "flip"]) {
+          darkFaces.push(`dark_${c}_${act}`, `dark_${c}_${act}`);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        darkFaces.push("dark_wild", "dark_wild_draw_color");
+      }
+
+      const sL = shuffle(lightFaces);
+      const sD = shuffle(darkFaces);
+      return sL.map((l, idx) => ({ light: l, dark: sD[idx] }));
+    }
+
+    function parseCardFace(faceId) {
+      if (faceId === "light_wild") return { side: "light", color: "wild", value: "wild", isWild: true };
+      if (faceId === "light_wild_draw2") return { side: "light", color: "wild", value: "wild_draw2", isWild: true };
+      if (faceId === "dark_wild") return { side: "dark", color: "wild", value: "wild", isWild: true };
+      if (faceId === "dark_wild_draw_color") return { side: "dark", color: "wild", value: "wild_draw_color", isWild: true };
+      const parts = faceId.split("_");
+      const side = parts[0];
+      const color = parts[1];
+      const value = parts.slice(2).join("_");
+      return { side, color, value, isWild: false };
+    }
+
+    function isPlayable(cardObj, state) {
+      const face = parseCardFace(cardObj[state.side]);
+      if ((state.pendingDraw || 0) > 0 && state.pendingDrawType) {
+        return face.value === state.pendingDrawType;
+      }
+      if (face.isWild) return true;
+      if (face.color === state.activeColor) return true;
+      const topFace = parseCardFace(state.discardPile[state.discardPile.length - 1][state.side]);
+      return face.value === topFace.value;
+    }
+
+    function renderCardBackHTML(side) {
+      const imgPath = side === "dark" ? "cards/back_dark.png" : "cards/back_light.png";
+      return `
+        <img src="${imgPath}" class="card-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+        <div class="card-back ${side}" style="display:none;">
+          <div class="card-back-oval"><span class="card-back-txt">UNO<br>FLIP!</span></div>
+        </div>
+      `;
+    }
+
+    function nextPlayerIdx(idx, dir, total, steps = 1) {
+      return (((idx + dir * steps) % total) + total) % total;
+    }
+
+    function drawFromPile(drawPile, discardPile, count) {
+      const drawn = [];
+      for (let i = 0; i < count; i++) {
+        if (drawPile.length === 0) {
+          if (discardPile.length <= 1) break;
+          const top = discardPile.pop();
+          drawPile.push(...shuffle(discardPile.splice(0, discardPile.length)));
+          discardPile.push(top);
+        }
+        if (drawPile.length > 0) drawn.push(drawPile.pop());
+      }
+      return drawn;
+    }
+
+    // Room Actions
+    function getPlayerName() {
+      const name = $("playerNameInput").value.trim();
+      if (!name) { showErr("Masukkan nama pemain dulu."); return null; }
+      localStorage.setItem("uno_flip_name", name);
+      return name;
+    }
+
+    function subscribeRoom(code) {
+      if (roomListener) off(roomListener);
+      currentRoom = code;
+      localStorage.setItem("uno_flip_room", code);
+      roomListener = ref(db, `rooms/${code}`);
+      onValue(roomListener, (snap) => {
+        if (!snap.exists()) {
+          leaveLocal();
+          showErr("Room tidak ditemukan atau sudah ditutup.");
+          return;
+        }
+        latestRoomData = snap.val();
+        renderRoom(latestRoomData);
+      });
+    }
+
+    function leaveLocal() {
+      if (roomListener) off(roomListener);
+      roomListener = null;
+      currentRoom = null;
+      latestRoomData = null;
+      prevHandCount = null;
+      selectedIndices = [];
+      isPeeking = false;
+      localStorage.removeItem("uno_flip_room");
+      $("gameScreen").classList.remove("active");
+      $("lobbyScreen").classList.add("active");
+      $("waitingBox").style.display = "none";
+      $("btnLobbyTopLeave").style.display = "none";
+      $("joinCreateControls").style.display = "block";
+      document.body.classList.remove("dark-side");
+    }
+
+    $("btnCreateRoom").onclick = async () => {
+      showErr("");
+      const name = getPlayerName();
+      if (!name) return;
+      const code = Math.random().toString(36).substring(2, 7).toUpperCase();
+      await set(ref(db, `rooms/${code}`), {
+        code,
+        hostId: myId,
+        status: "waiting",
+        players: { [myId]: { id: myId, name, order: 0, uno: false } }
+      });
+      subscribeRoom(code);
+    };
+
+    $("btnJoinRoom").onclick = async () => {
+      showErr("");
+      const name = getPlayerName();
+      if (!name) return;
+      const code = $("roomCodeInput").value.trim().toUpperCase();
+      if (!code) { showErr("Masukkan kode room."); return; }
+      const rRef = ref(db, `rooms/${code}`);
+      const snap = await get(rRef);
+      if (!snap.exists()) { showErr("Room tidak ditemukan."); return; }
+      const data = snap.val();
+      const players = data.players || {};
+      if (data.status !== "waiting" && !players[myId]) {
+        showErr("Game sudah dimulai.");
+        return;
+      }
+      if (!players[myId] && Object.keys(players).length >= 4) {
+        showErr("Room penuh (maksimal 4 pemain).");
+        return;
+      }
+      if (!players[myId]) {
+        const order = Object.keys(players).length;
+        await update(ref(db, `rooms/${code}/players/${myId}`), { id: myId, name, order, uno: false });
+      }
+      subscribeRoom(code);
+    };
+
+    async function leaveRoom() {
+      if (!currentRoom) { leaveLocal(); return; }
+      const code = currentRoom;
+      const res = await runTransaction(ref(db, `rooms/${code}`), (room) => {
+        if (!room) return room;
+        const leavingName = (room.players && room.players[myId] && room.players[myId].name) || "Pemain";
+        if (room.players && room.players[myId]) delete room.players[myId];
+        if (room.game && room.game.hands && room.game.hands[myId]) delete room.game.hands[myId];
+
+        const rem = Object.values(room.players || {}).sort((a, b) => a.order - b.order);
+        if (rem.length === 0) return null;
+        if (room.hostId === myId) room.hostId = rem[0].id;
+
+        if (room.status === "playing" && room.game && !room.game.winnerId) {
+          const g = room.game;
+          const oldOrder = Array.isArray(g.playerOrder) ? g.playerOrder : [];
+          const leavingIdx = oldOrder.indexOf(myId);
+          const newOrder = oldOrder.filter((id) => id !== myId && room.players[id]);
+          g.playerOrder = newOrder;
+
+          if (newOrder.length <= 1) {
+            room.status = "finished";
+            g.winnerId = newOrder[0] || rem[0].id;
+            g.pendingDraw = 0; g.pendingDrawType = null; g.mustDrawColor = null;
+            g.lastAction = `${leavingName} keluar. Kamu menang!`;
+          } else if (leavingIdx !== -1) {
+            if (leavingIdx === g.turnIndex) {
+              g.mustDrawColor = null;
+              g.turnIndex = g.direction === -1
+                ? (((leavingIdx - 1) % newOrder.length) + newOrder.length) % newOrder.length
+                : leavingIdx % newOrder.length;
+            } else if (leavingIdx < g.turnIndex) {
+              g.turnIndex = Math.max(0, g.turnIndex - 1) % newOrder.length;
+            } else {
+              g.turnIndex = g.turnIndex % newOrder.length;
+            }
+            g.lastAction = `${leavingName} keluar dari room.`;
+          }
+        }
+        return room;
+      });
+      if (res && res.committed && res.snapshot && !res.snapshot.exists()) {
+        await remove(ref(db, `rooms/${code}`)).catch(() => {});
+      }
+      leaveLocal();
+    }
+
+    document.querySelectorAll(".js-ask-leave").forEach((btn) => {
+      btn.onclick = () => $("leaveModal").classList.add("open");
+    });
+    $("btnCancelLeave").onclick = () => $("leaveModal").classList.remove("open");
+    $("btnConfirmLeave").onclick = async () => {
+      $("leaveModal").classList.remove("open");
+      await leaveRoom();
+    };
+    $("leaveModal").onclick = (e) => {
+      if (e.target === $("leaveModal")) $("leaveModal").classList.remove("open");
+    };
+
+    $("btnStartGame").onclick = async () => {
+      if (!currentRoom || !latestRoomData) return;
+      await startNewMatch(latestRoomData);
+    };
+
+    $("btnPlayAgain").onclick = async () => {
+      if (!currentRoom || !latestRoomData) return;
+      prevHandCount = null;
+      await startNewMatch(latestRoomData);
+    };
+
+    $("btnBackLobby").onclick = () => {
+      $("winModal").classList.remove("open");
+      leaveLocal();
+    };
+
+    async function startNewMatch(room) {
+      const playerList = Object.values(room.players || {}).sort((a, b) => a.order - b.order);
+      if (playerList.length < 2) return;
+      const deck = buildDualDeck();
+      const hands = {};
+      const players = {};
+      playerList.forEach((p, i) => {
+        hands[p.id] = deck.splice(0, 7);
+        players[p.id] = { ...p, order: i, uno: false };
+      });
+
+      // Pick first non-wild card for Light Side start
+      let firstIdx = deck.findIndex((c) => !parseCardFace(c.light).isWild);
+      if (firstIdx < 0) firstIdx = 0;
+      const firstCard = deck.splice(firstIdx, 1)[0];
+      const topFace = parseCardFace(firstCard.light);
+
+      await update(ref(db, `rooms/${room.code}`), {
+        status: "playing",
+        players,
+        game: {
+          side: "light",
+          activeColor: topFace.color,
+          mustDrawColor: null,
+          pendingDraw: 0,
+          pendingDrawType: null,
+          direction: 1,
+          turnIndex: 0,
+          playerOrder: playerList.map((p) => p.id),
+          drawPile: deck,
+          discardPile: [firstCard],
+          hands,
+          winnerId: null,
+          lastAction: `Game dimulai! Kartu awal: ${topFace.color.toUpperCase()} ${topFace.value}`
+        }
+      });
+    }
+
+    function renderRoom(room) {
+      if (room.status === "waiting") {
+        $("gameScreen").classList.remove("active");
+        $("lobbyScreen").classList.add("active");
+        $("joinCreateControls").style.display = "none";
+        $("waitingBox").style.display = "block";
+        $("btnLobbyTopLeave").style.display = "inline-flex";
+        $("displayRoomCode").textContent = room.code;
+
+        const players = Object.values(room.players || {}).sort((a, b) => a.order - b.order);
+        $("playerList").innerHTML = players.map((p) =>
+          `<li><span>${p.name}${p.id === myId ? " (Kamu)" : ""}</span><span>${p.id === room.hostId ? "HOST" : "SIAP"}</span></li>`
+        ).join("");
+
+        const isHost = room.hostId === myId;
+        $("btnStartGame").style.display = isHost ? "block" : "none";
+        $("btnStartGame").disabled = players.length < 2;
+        $("waitHostHint").style.display = isHost ? "none" : "block";
+        return;
+      }
+
+      // Playing / Finished
+      $("lobbyScreen").classList.remove("active");
+      $("gameScreen").classList.add("active");
+      const g = room.game;
+      if (!g) return;
+
+      document.body.classList.toggle("dark-side", g.side === "dark");
+      $("roomPill").textContent = `ROOM: ${room.code}`;
+      const sidePill = $("sidePill");
+      sidePill.textContent = g.side === "dark" ? "DARK SIDE" : "LIGHT SIDE";
+      sidePill.className = `pill side-pill ${g.side}`;
+      $("colorDot").style.background = COLOR_HEX[g.activeColor] || "#fff";
+      $("colorName").textContent = g.activeColor;
+      $("dirPill").textContent = g.direction === 1 ? "↻" : "↺";
+      $("statusBanner").textContent = g.lastAction || "";
+
+      const order = g.playerOrder || [];
+      const currentTurnId = order[g.turnIndex];
+      const isMyTurn = currentTurnId === myId && !g.winnerId;
+      const mustDraw = Boolean(g.mustDrawColor);
+      const hasPending = (g.pendingDraw || 0) > 0 && Boolean(g.pendingDrawType);
+
+      if (isMyTurn && mustDraw) {
+        $("statusBanner").textContent = `Kena Wild Draw Color! Ambil kartu sampai dapat warna ${g.mustDrawColor.toUpperCase()}`;
+      } else if (isMyTurn && hasPending) {
+        const penLabel = g.pendingDrawType === "draw5" ? "+5" : (g.pendingDrawType === "wild_draw2" ? "+2" : "+1");
+        $("statusBanner").textContent = `Penalti +${g.pendingDraw} menunggu! Balas kartu ${penLabel} atau Ambil Kartu`;
+      }
+
+      // Render opponents
+      const oppHTML = order.filter((id) => id !== myId).map((id) => {
+        const p = room.players[id] || { name: id, uno: false };
+        const cnt = (g.hands && g.hands[id]) ? g.hands[id].length : 0;
+        const activeCls = id === currentTurnId ? "active-turn" : "";
+        return `
+          <div class="opp-card ${activeCls}">
+            <div class="opp-name">${p.name}</div>
+            <div class="opp-count">${cnt} kartu</div>
+            ${cnt === 1 && p.uno ? '<div class="uno-tag">UNO!</div>' : ''}
+            ${cnt === 1 && !p.uno ? '<div class="uno-tag" style="background:#fb8c00">LUPA UNO!</div>' : ''}
+          </div>
+        `;
+      }).join("");
+      $("opponentsRow").innerHTML = oppHTML;
+
+      // Piles
+      const drawEl = $("drawPile");
+      drawEl.innerHTML = renderCardBackHTML(g.side);
+      drawEl.classList.toggle("my-turn-glow", isMyTurn);
+      drawEl.classList.toggle("must-draw", isMyTurn && (mustDraw || hasPending));
+
+      g.discardPile = Array.isArray(g.discardPile) ? g.discardPile : [];
+      const topCard = g.discardPile[g.discardPile.length - 1];
+      if (topCard) {
+        $("discardPile").innerHTML = `<img src="cards/${topCard[g.side]}.png" class="card-img" alt="${topCard[g.side]}" />`;
+      }
+
+      // Hand
+      if (g.discardPile.length === 1 && (g.lastAction || "").startsWith("Game dimulai!")) {
+        prevHandCount = null;
+      }
+      const myHand = (g.hands && Array.isArray(g.hands[myId])) ? g.hands[myId] : [];
+      if (prevHandCount !== null && myHand.length > prevHandCount) {
+        animateDrawCards(myHand.length - prevHandCount, g.side);
+      }
+      prevHandCount = myHand.length;
+      const myPlayer = room.players[myId] || { name: "Kamu", uno: false };
+      $("myNameLabel").textContent = `${myPlayer.name} (${myHand.length} kartu)`;
+      $("turnLabel").textContent = isMyTurn ? "GILIRAN KAMU!" : `Giliran ${(room.players[currentTurnId] || {}).name || "-"}`;
+
+      if (!isMyTurn || mustDraw) selectedIndices = [];
+      selectedIndices = selectedIndices.filter((i) => i >= 0 && i < myHand.length);
+
+      const displaySide = isPeeking ? (g.side === "light" ? "dark" : "light") : g.side;
+      $("handWrap").classList.toggle("peeking", isPeeking);
+      $("btnPeekSide").textContent = isPeeking
+        ? "👁️ Kembali ke Sisi Aktif"
+        : (g.side === "light" ? "👁️ Intip Sisi Gelap" : "👁️ Intip Sisi Terang");
+
+      const firstSelFace = selectedIndices.length > 0 ? parseCardFace(myHand[selectedIndices[0]][g.side]) : null;
+      const allowStack = firstSelFace && firstSelFace.value !== "wild_draw_color";
+      const sortedItems = getSortedHandItems(myHand, displaySide, handSortMode);
+
+      $("handScroll").innerHTML = sortedItems.map(({ card, origIndex }) => {
+        const isSel = selectedIndices.includes(origIndex);
+        let canTap = false;
+        if (isMyTurn && !isPeeking && !mustDraw) {
+          if (selectedIndices.length === 0) {
+            canTap = isPlayable(card, g);
+          } else if (isSel) {
+            canTap = true; // tap again to deselect
+          } else if (allowStack) {
+            const f = parseCardFace(card[g.side]);
+            canTap = f.value === firstSelFace.value;
+          }
+        }
+        const cls = isSel ? "selected" : (canTap ? "playable" : "disabled");
+        const flipAnim = lastPeekTrigger ? "peek-flip" : "";
+        return `
+          <div class="hand-card ${cls} ${flipAnim}" data-idx="${origIndex}">
+            <img src="cards/${card[displaySide]}.png" alt="${card[displaySide]}" />
+          </div>
+        `;
+      }).join("");
+      lastPeekTrigger = false;
+
+      const confirmBar = $("confirmBar");
+      if (isMyTurn && !isPeeking && selectedIndices.length > 0) {
+        confirmBar.classList.add("show");
+        $("btnPlaySelected").textContent = selectedIndices.length > 1
+          ? `Keluarkan (${selectedIndices.length})`
+          : "Keluarkan";
+      } else {
+        confirmBar.classList.remove("show");
+      }
+
+      document.querySelectorAll(".hand-card.playable, .hand-card.selected").forEach((el) => {
+        el.onclick = () => onTapHandCard(Number(el.dataset.idx));
+      });
+
+      // UNO & Catch UNO buttons
+      const showUnoBtn = myHand.length <= 2 && myHand.length >= 1 && !myPlayer.uno && !g.winnerId;
+      $("btnUno").style.display = showUnoBtn ? "inline-block" : "none";
+
+      const vulnerable = order.find((id) => id !== myId && (g.hands[id] || []).length === 1 && !(room.players[id] || {}).uno);
+      $("btnCatchUno").style.display = vulnerable && !g.winnerId ? "inline-block" : "none";
+      $("btnCatchUno").dataset.target = vulnerable || "";
+
+      // Winner Modal
+      if (g.winnerId) {
+        const wName = (room.players[g.winnerId] || {}).name || "Pemain";
+        $("winTitle").textContent = g.winnerId === myId ? "Kamu Menang!" : `${wName} Menang!`;
+        $("winSub").textContent = `${wName} menghabiskan seluruh kartu.`;
+        $("btnPlayAgain").style.display = room.hostId === myId ? "block" : "none";
+        $("winModal").classList.add("open");
+      } else {
+        $("winModal").classList.remove("open");
+      }
+    }
+
+    function onTapHandCard(idx) {
+      if (!latestRoomData || !latestRoomData.game || isPeeking) return;
+      const g = latestRoomData.game;
+      if (g.playerOrder[g.turnIndex] !== myId || g.winnerId) return;
+
+      const pos = selectedIndices.indexOf(idx);
+      if (pos !== -1) {
+        selectedIndices.splice(pos, 1);
+      } else {
+        selectedIndices.push(idx);
+      }
+      renderRoom(latestRoomData);
+    }
+
+    $("btnCancelSelected").onclick = () => {
+      selectedIndices = [];
+      if (latestRoomData) renderRoom(latestRoomData);
+    };
+
+    $("btnPlaySelected").onclick = () => {
+      if (!latestRoomData || !latestRoomData.game || selectedIndices.length === 0 || isPeeking) return;
+      const g = latestRoomData.game;
+      const lastCard = g.hands[myId][selectedIndices[selectedIndices.length - 1]];
+      const face = parseCardFace(lastCard[g.side]);
+      const indicesToPlay = [...selectedIndices];
+      if (face.isWild) {
+        openColorPicker(g.side, (chosenColor) => {
+          animatePlayCards(indicesToPlay, g.side, g.hands[myId]);
+          selectedIndices = [];
+          playCards(indicesToPlay, chosenColor);
+        });
+      } else {
+        animatePlayCards(indicesToPlay, g.side, g.hands[myId]);
+        selectedIndices = [];
+        playCards(indicesToPlay, null);
+      }
+    };
+
+    $("btnPeekSide").onclick = () => {
+      isPeeking = !isPeeking;
+      lastPeekTrigger = true;
+      selectedIndices = [];
+      if (latestRoomData) renderRoom(latestRoomData);
+    };
+
+    document.querySelectorAll(".sort-chip").forEach((chip) => {
+      chip.onclick = () => {
+        handSortMode = chip.dataset.sort;
+        document.querySelectorAll(".sort-chip").forEach((c) => c.classList.toggle("active", c === chip));
+        if (latestRoomData) renderRoom(latestRoomData);
+      };
+    });
+
+    function openColorPicker(side, onPick) {
+      const colors = side === "dark" ? DARK_COLORS : LIGHT_COLORS;
+      $("colorGrid").innerHTML = colors.map((c) =>
+        `<button class="color-btn" style="background:${COLOR_HEX[c]}" data-color="${c}">${c}</button>`
+      ).join("");
+      $("colorModal").classList.add("open");
+      document.querySelectorAll(".color-btn").forEach((btn) => {
+        btn.onclick = () => {
+          $("colorModal").classList.remove("open");
+          onPick(btn.dataset.color);
+        };
+      });
+    }
+
+    async function playCards(indices, chosenWildColor) {
+      await runTransaction(ref(db, `rooms/${currentRoom}`), (room) => {
+        if (!room || !room.game || room.game.winnerId) return room;
+        const g = room.game;
+        const order = g.playerOrder;
+        if (order[g.turnIndex] !== myId) return room;
+
+        g.drawPile = Array.isArray(g.drawPile) ? g.drawPile : [];
+        g.discardPile = Array.isArray(g.discardPile) ? g.discardPile : [];
+        if (g.hands && myId) g.hands[myId] = Array.isArray(g.hands[myId]) ? g.hands[myId] : [];
+        const hand = g.hands[myId] || [];
+        if (!indices || indices.length === 0) return room;
+        const firstCard = hand[indices[0]];
+        if (!firstCard || !isPlayable(firstCard, g)) return room;
+
+        const firstFace = parseCardFace(firstCard[g.side]);
+        if ((g.pendingDraw || 0) > 0 && g.pendingDrawType && firstFace.value !== g.pendingDrawType) {
+          return room;
+        }
+        if (indices.length > 1) {
+          if (firstFace.value === "wild_draw_color") return room;
+          for (const idx of indices) {
+            if (!hand[idx] || parseCardFace(hand[idx][g.side]).value !== firstFace.value) return room;
+          }
+        }
+
+        const idxSet = new Set(indices);
+        const cardsToPlay = indices.map((i) => hand[i]);
+        g.hands[myId] = hand.filter((_, i) => !idxSet.has(i));
+        g.discardPile.push(...cardsToPlay);
+
+        const count = cardsToPlay.length;
+        const lastCard = cardsToPlay[count - 1];
+        const face = parseCardFace(lastCard[g.side]);
+        const pName = room.players[myId].name;
+
+        // Reset UNO flag if hand > 1
+        if (g.hands[myId].length !== 1) room.players[myId].uno = false;
+
+        // Check win immediately
+        if (g.hands[myId].length === 0) {
+          g.winnerId = myId;
+          g.pendingDraw = 0; g.pendingDrawType = null; g.mustDrawColor = null;
+          g.lastAction = `${pName} menang dengan ${lastCard[g.side]}!`;
+          return room;
+        }
+
+        let step = 1;
+        let msg = count > 1
+          ? `${pName} menumpuk ${count}× ${face.isWild ? face.value : face.value + " (" + face.color + ")"}`
+          : `${pName} memainkan ${face.isWild ? face.value : face.color + " " + face.value}`;
+
+        if (face.isWild) {
+          g.activeColor = chosenWildColor;
+          msg += ` → warna ${chosenWildColor.toUpperCase()}`;
+          if (face.value === "wild_draw2") {
+            const amt = 2 * count;
+            g.pendingDraw = (g.pendingDraw || 0) + amt;
+            g.pendingDrawType = "wild_draw2";
+            step = 1;
+            msg += ` (Total penalti: +${g.pendingDraw}!)`;
+          } else if (face.value === "wild_draw_color") {
+            g.mustDrawColor = chosenWildColor;
+            step = 1;
+            msg += ` (Target ambil kartu warna ${chosenWildColor.toUpperCase()}!)`;
+          }
+        } else {
+          g.activeColor = face.color;
+          if (face.value === "draw1" || face.value === "draw5") {
+            const amt = (face.value === "draw5" ? 5 : 1) * count;
+            g.pendingDraw = (g.pendingDraw || 0) + amt;
+            g.pendingDrawType = face.value;
+            step = 1;
+            msg += ` (Total penalti: +${g.pendingDraw}!)`;
+          } else if (face.value === "skip") {
+            step = 1 + count;
+            msg += ` (Skip ${count}×!)`;
+          } else if (face.value === "skip_all") {
+            step = 0; // Same player plays again
+            msg += ` (Skip Everyone! Giliran lagi)`;
+          } else if (face.value === "reverse") {
+            const isOdd = count % 2 === 1;
+            if (order.length === 2) {
+              step = isOdd ? 0 : 1;
+              msg = isOdd
+                ? `${pName} melempar ${count}× Reverse! Giliran kembali ke ${pName}.`
+                : `${pName} melempar ${count}× Reverse! Efek netral, giliran pindah ke lawan.`;
+            } else {
+              if (isOdd) g.direction = g.direction * -1;
+              step = 1;
+              msg = isOdd
+                ? `${pName} melempar ${count}× Reverse! Arah putaran dibalik.`
+                : `${pName} melempar ${count}× Reverse! Arah putaran tetap.`;
+            }
+          } else if (face.value === "flip") {
+            if (count % 2 === 1) {
+              g.side = g.side === "light" ? "dark" : "light";
+              const newTopFace = parseCardFace(lastCard[g.side]);
+              if (!newTopFace.isWild) {
+                g.activeColor = newTopFace.color;
+              } else {
+                const fallbackColors = g.side === "dark" ? DARK_COLORS : LIGHT_COLORS;
+                g.activeColor = fallbackColors[Math.floor(Math.random() * fallbackColors.length)];
+              }
+              msg = `${pName} melempar ${count}× Flip! Sisi berubah ke ${g.side === "dark" ? "Dark Side" : "Light Side"}.`;
+            } else {
+              g.activeColor = face.color;
+              msg = `${pName} melempar ${count}× Flip! Sisi tetap ${g.side === "dark" ? "Dark Side" : "Light Side"}.`;
+            }
+          }
+        }
+
+        g.turnIndex = nextPlayerIdx(g.turnIndex, g.direction, order.length, step);
+        g.lastAction = msg;
+        return room;
+      });
+    }
+
+    $("drawPile").onclick = async () => {
+      if (!latestRoomData || !latestRoomData.game || isPeeking) return;
+      const g = latestRoomData.game;
+      if (g.winnerId || g.playerOrder[g.turnIndex] !== myId) return;
+
+      await runTransaction(ref(db, `rooms/${currentRoom}`), (room) => {
+        if (!room || !room.game || room.game.winnerId) return room;
+        const gm = room.game;
+        if (gm.playerOrder[gm.turnIndex] !== myId) return room;
+        gm.drawPile = Array.isArray(gm.drawPile) ? gm.drawPile : [];
+        gm.discardPile = Array.isArray(gm.discardPile) ? gm.discardPile : [];
+        if (gm.hands && myId) gm.hands[myId] = Array.isArray(gm.hands[myId]) ? gm.hands[myId] : [];
+        const pName = room.players[myId].name;
+
+        if ((gm.pendingDraw || 0) > 0) {
+          const totalPen = gm.pendingDraw;
+          const drawn = drawFromPile(gm.drawPile, gm.discardPile, totalPen);
+          if (drawn.length > 0) {
+            gm.hands[myId] = [...gm.hands[myId], ...drawn];
+            room.players[myId].uno = false;
+          }
+          gm.pendingDraw = 0;
+          gm.pendingDrawType = null;
+          gm.turnIndex = nextPlayerIdx(gm.turnIndex, gm.direction, gm.playerOrder.length, 1);
+          gm.lastAction = `${pName} mengambil ${drawn.length} kartu penalti! Giliran dilewati.`;
+          return room;
+        }
+
+        const drawn = drawFromPile(gm.drawPile, gm.discardPile, 1);
+
+        if (gm.mustDrawColor) {
+          const targetCol = gm.mustDrawColor;
+          if (drawn.length === 0) {
+            gm.mustDrawColor = null;
+            gm.turnIndex = nextPlayerIdx(gm.turnIndex, gm.direction, gm.playerOrder.length, 1);
+            gm.lastAction = `${pName} tidak bisa mengambil (kartu habis). Giliran selesai.`;
+            return room;
+          }
+          gm.hands[myId] = [...(gm.hands[myId] || []), drawn[0]];
+          room.players[myId].uno = false;
+          const drawnFace = parseCardFace(drawn[0][gm.side]);
+          if (drawnFace.color === targetCol) {
+            gm.mustDrawColor = null;
+            gm.turnIndex = nextPlayerIdx(gm.turnIndex, gm.direction, gm.playerOrder.length, 1);
+            gm.lastAction = `${pName} akhirnya dapat ${targetCol.toUpperCase()}! Giliran selesai.`;
+          } else {
+            gm.lastAction = `${pName} mengambil 1 kartu (belum dapat ${targetCol.toUpperCase()})`;
+          }
+          return room;
+        }
+
+        if (drawn.length > 0) {
+          gm.hands[myId] = [...(gm.hands[myId] || []), drawn[0]];
+          room.players[myId].uno = false;
+        }
+        gm.turnIndex = nextPlayerIdx(gm.turnIndex, gm.direction, gm.playerOrder.length, 1);
+        gm.lastAction = `${pName} mengambil 1 kartu.`;
+        return room;
+      });
+    };
+
+    $("btnUno").onclick = async () => {
+      if (!currentRoom) return;
+      await update(ref(db, `rooms/${currentRoom}/players/${myId}`), { uno: true });
+    };
+
+    $("btnCatchUno").onclick = async () => {
+      const targetId = $("btnCatchUno").dataset.target;
+      if (!currentRoom || !targetId) return;
+      await runTransaction(ref(db, `rooms/${currentRoom}`), (room) => {
+        if (!room || !room.game || room.game.winnerId) return room;
+        const gm = room.game;
+        gm.drawPile = Array.isArray(gm.drawPile) ? gm.drawPile : [];
+        gm.discardPile = Array.isArray(gm.discardPile) ? gm.discardPile : [];
+        if (gm.hands && targetId) gm.hands[targetId] = Array.isArray(gm.hands[targetId]) ? gm.hands[targetId] : [];
+        const tHand = gm.hands[targetId] || [];
+        if (tHand.length === 1 && !(room.players[targetId] || {}).uno) {
+          const drawn = drawFromPile(gm.drawPile, gm.discardPile, 2);
+          gm.hands[targetId] = [...tHand, ...drawn];
+          gm.lastAction = `${room.players[myId].name} menangkap ${room.players[targetId].name} lupa UNO! (+2 kartu)`;
+        }
+        return room;
+      });
+    };
+
+    // Rules Modal Handlers (state-safe, no reload)
+    document.querySelectorAll(".js-open-rules").forEach((btn) => {
+      btn.onclick = () => $("rulesModal").classList.add("open");
+    });
+    $("btnCloseRules").onclick = () => $("rulesModal").classList.remove("open");
+    $("rulesModal").onclick = (e) => {
+      if (e.target === $("rulesModal")) $("rulesModal").classList.remove("open");
+    };
+    document.querySelectorAll(".rules-tab").forEach((tab) => {
+      tab.onclick = () => {
+        document.querySelectorAll(".rules-tab").forEach((t) => t.classList.remove("active"));
+        document.querySelectorAll(".rules-pane").forEach((p) => p.classList.remove("active"));
+        tab.classList.add("active");
+        $(tab.dataset.tab).classList.add("active");
+      };
+    });
+
+    // Auto-rejoin room on refresh if still saved
+    const savedRoom = localStorage.getItem("uno_flip_room");
+    if (savedRoom && myId) {
+      subscribeRoom(savedRoom);
+    }
+
+    // Mouse-wheel vertical-to-horizontal scroll for desktop/emulator
+    $("handScroll").addEventListener("wheel", (e) => {
+      if (e.deltaY !== 0) {
+        $("handScroll").scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+  </script>
+</body>
+</html>

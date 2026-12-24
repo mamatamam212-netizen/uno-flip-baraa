@@ -247,7 +247,7 @@
       display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
     }
     .lobby-top-actions { position: absolute; top: 14px; right: 14px; z-index: 2; display: flex; gap: 6px; align-items: center; }
-    .panel { position: relative; }
+    .panel { position: relative; padding-top: 38px; }
     .rules-modal-box {
       width: 100%; max-width: 460px; max-height: 90vh; background: #0f172a; color: #f8fafc;
       border: 1px solid rgba(255,255,255,0.14); border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
@@ -313,7 +313,6 @@
   <div id="lobbyScreen" class="screen active">
     <div class="panel">
       <div class="lobby-top-actions">
-        <button type="button" id="btnLobbyTopLeave" class="rules-btn js-ask-leave" style="display:none;background:rgba(229,57,53,0.2);color:#ef4444;">🚪 Keluar</button>
         <button type="button" class="rules-btn js-open-rules">❓ Aturan</button>
       </div>
       <h1 class="logo-title">UNO FLIP!</h1>
@@ -341,6 +340,17 @@
           <button id="btnLeaveRoom" type="button" class="btn-danger js-ask-leave" style="padding:8px 12px;font-size:12px;">Keluar</button>
         </div>
         <ul id="playerList" class="player-list"></ul>
+        <div id="initialCardsBox" style="margin-bottom:12px;">
+          <div id="hostCardsPicker" style="display:none;align-items:center;justify-content:space-between;gap:8px;background:rgba(148,163,184,0.1);padding:8px 12px;border-radius:10px;">
+            <span style="font-size:12px;font-weight:800;color:var(--muted);">Kartu Awal:</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="sort-chip init-card-chip active" data-count="5">5</button>
+              <button type="button" class="sort-chip init-card-chip" data-count="10">10</button>
+              <button type="button" class="sort-chip init-card-chip" data-count="15">15</button>
+            </div>
+          </div>
+          <div id="guestCardsBadge" style="display:none;text-align:center;font-size:12px;font-weight:800;color:#60a5fa;background:rgba(30,136,229,0.12);padding:7px 10px;border-radius:10px;">Kartu Awal: 5 kartu</div>
+        </div>
         <button id="btnStartGame" class="btn-success" style="width:100%;display:none;">Mulai Game (Min 2 Pemain)</button>
         <div id="waitHostHint" style="text-align:center;font-size:12px;color:var(--muted);font-weight:700;">Menunggu host memulai game...</div>
       </div>
@@ -836,7 +846,6 @@
       $("gameScreen").classList.remove("active");
       $("lobbyScreen").classList.add("active");
       $("waitingBox").style.display = "none";
-      $("btnLobbyTopLeave").style.display = "none";
       $("joinCreateControls").style.display = "block";
       document.body.classList.remove("dark-side");
     }
@@ -850,6 +859,7 @@
         code,
         hostId: myId,
         status: "waiting",
+        initialCards: 5,
         players: { [myId]: { id: myId, name, order: 0, uno: false } }
       });
       subscribeRoom(code);
@@ -959,11 +969,12 @@
     async function startNewMatch(room) {
       const playerList = Object.values(room.players || {}).sort((a, b) => a.order - b.order);
       if (playerList.length < 2) return;
+      const initCount = [5, 10, 15].includes(Number(room.initialCards)) ? Number(room.initialCards) : 5;
       const deck = buildDualDeck();
       const hands = {};
       const players = {};
       playerList.forEach((p, i) => {
-        hands[p.id] = deck.splice(0, 7);
+        hands[p.id] = deck.splice(0, initCount);
         players[p.id] = { ...p, order: i, uno: false };
       });
 
@@ -1000,7 +1011,6 @@
         $("lobbyScreen").classList.add("active");
         $("joinCreateControls").style.display = "none";
         $("waitingBox").style.display = "block";
-        $("btnLobbyTopLeave").style.display = "inline-flex";
         $("displayRoomCode").textContent = room.code;
 
         const players = Object.values(room.players || {}).sort((a, b) => a.order - b.order);
@@ -1009,6 +1019,14 @@
         ).join("");
 
         const isHost = room.hostId === myId;
+        const initCount = [5, 10, 15].includes(Number(room.initialCards)) ? Number(room.initialCards) : 5;
+        $("hostCardsPicker").style.display = isHost ? "flex" : "none";
+        $("guestCardsBadge").style.display = isHost ? "none" : "block";
+        $("guestCardsBadge").textContent = `Kartu Awal: ${initCount} kartu`;
+        document.querySelectorAll(".init-card-chip").forEach((c) => {
+          c.classList.toggle("active", Number(c.dataset.count) === initCount);
+        });
+
         $("btnStartGame").style.display = isHost ? "block" : "none";
         $("btnStartGame").disabled = players.length < 2;
         $("waitHostHint").style.display = isHost ? "none" : "block";
@@ -1439,6 +1457,14 @@
         document.querySelectorAll(".rules-pane").forEach((p) => p.classList.remove("active"));
         tab.classList.add("active");
         $(tab.dataset.tab).classList.add("active");
+      };
+    });
+
+    document.querySelectorAll(".init-card-chip").forEach((chip) => {
+      chip.onclick = async () => {
+        if (!currentRoom || !latestRoomData || latestRoomData.hostId !== myId) return;
+        const count = Number(chip.dataset.count);
+        await update(ref(db, `rooms/${currentRoom}`), { initialCards: count });
       };
     });
 

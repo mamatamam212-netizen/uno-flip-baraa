@@ -87,6 +87,11 @@
       padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
       gap: 8px; flex-shrink: 0;
     }
+    @media (max-width: 480px) {
+      .top-bar { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+      .top-bar .pill { padding: 4px 8px; font-size: 11px; }
+      .top-bar .rules-btn { padding: 4px 8px; font-size: 11px; }
+    }
     .pill {
       padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 800;
       text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid var(--border);
@@ -780,10 +785,8 @@
     }
 
     function renderCardBackHTML(side) {
-      const imgPath = side === "dark" ? "cards/back_dark.png" : "cards/back_light.png";
       return `
-        <img src="${imgPath}" class="card-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
-        <div class="card-back ${side}" style="display:none;">
+        <div class="card-back ${side}" style="display:flex;">
           <div class="card-back-oval"><span class="card-back-txt">UNO<br>FLIP!</span></div>
         </div>
       `;

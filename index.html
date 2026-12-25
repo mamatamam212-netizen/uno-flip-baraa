@@ -611,15 +611,24 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
     const auth = getAuth(app);
-    const authReady = new Promise((resolve) => {
-      const unsub = onAuthStateChanged(auth, (user) => {
-        if (user) { unsub(); resolve(user); }
-      });
-      signInAnonymously(auth).catch((err) => {
-        console.error("Anonymous auth error:", err);
-        resolve(null);
-      });
-    });
+    async function ensureAuth(retries = 3) {
+      if (auth.currentUser) return auth.currentUser;
+      for (let i = 0; i < retries; i++) {
+        try {
+          const cred = await signInAnonymously(auth);
+          return cred.user;
+        } catch (err) {
+          if (err && err.code === "auth/network-request-failed" && i < retries - 1) {
+            await new Promise((r) => setTimeout(r, 1000));
+            continue;
+          }
+          console.error("Anonymous auth error:", err);
+          return null;
+        }
+      }
+      return null;
+    }
+    const authReady = ensureAuth(3);
 
     const LIGHT_COLORS = ["red", "yellow", "green", "blue"];
     const DARK_COLORS = ["teal", "pink", "orange", "purple"];
@@ -876,6 +885,10 @@
     $("btnCreateRoom").onclick = async () => {
       showErr("");
       await authReady;
+      if (!auth.currentUser && !(await ensureAuth(2))) {
+        showErr("Koneksi sedang tidak stabil, silakan coba lagi.");
+        return;
+      }
       const name = getPlayerName();
       if (!name) return;
       const code = Math.random().toString(36).substring(2, 7).toUpperCase();
@@ -893,6 +906,10 @@
     $("btnJoinRoom").onclick = async () => {
       showErr("");
       await authReady;
+      if (!auth.currentUser && !(await ensureAuth(2))) {
+        showErr("Koneksi sedang tidak stabil, silakan coba lagi.");
+        return;
+      }
       const name = getPlayerName();
       if (!name) return;
       const code = $("roomCodeInput").value.trim().toUpperCase();

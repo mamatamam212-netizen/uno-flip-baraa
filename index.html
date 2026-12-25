@@ -596,6 +596,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, set, get, update, onValue, off, runTransaction, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyB63ZD7pjGl-5rwThm606VEXVpsz-XUIsI",
@@ -609,6 +610,16 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
+    const auth = getAuth(app);
+    const authReady = new Promise((resolve) => {
+      const unsub = onAuthStateChanged(auth, (user) => {
+        if (user) { unsub(); resolve(user); }
+      });
+      signInAnonymously(auth).catch((err) => {
+        console.error("Anonymous auth error:", err);
+        resolve(null);
+      });
+    });
 
     const LIGHT_COLORS = ["red", "yellow", "green", "blue"];
     const DARK_COLORS = ["teal", "pink", "orange", "purple"];
@@ -864,6 +875,7 @@
 
     $("btnCreateRoom").onclick = async () => {
       showErr("");
+      await authReady;
       const name = getPlayerName();
       if (!name) return;
       const code = Math.random().toString(36).substring(2, 7).toUpperCase();
@@ -880,6 +892,7 @@
 
     $("btnJoinRoom").onclick = async () => {
       showErr("");
+      await authReady;
       const name = getPlayerName();
       if (!name) return;
       const code = $("roomCodeInput").value.trim().toUpperCase();
@@ -1504,7 +1517,7 @@
     // Auto-rejoin room on refresh if still saved
     const savedRoom = localStorage.getItem("uno_flip_room");
     if (savedRoom && myId) {
-      subscribeRoom(savedRoom);
+      authReady.then(() => subscribeRoom(savedRoom));
     }
 
     // Mouse-wheel vertical-to-horizontal scroll for desktop/emulator

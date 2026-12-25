@@ -239,6 +239,48 @@
     }
     .hand-card.disabled { opacity: 0.45; cursor: not-allowed; }
 
+    /* Shuffle & Deal Intro Overlay (60fps GPU) */
+    .deal-overlay {
+      position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 9500;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(8, 11, 20, 0.32);
+      opacity: 0; visibility: hidden;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .deal-overlay.active { opacity: 1; visibility: visible; }
+    .deal-stage { position: relative; width: 94px; height: 141px; will-change: transform, opacity; }
+    .deal-card {
+      position: absolute; inset: 0; width: 94px; height: 141px; border-radius: 10px;
+      will-change: transform, opacity; backface-visibility: hidden;
+      transform: translate3d(0, 0, 0);
+    }
+    .deal-label {
+      margin-top: 18px; padding: 6px 14px; border-radius: 999px;
+      font-size: 13px; font-weight: 900; letter-spacing: 0.4px;
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      will-change: opacity, transform; transition: opacity 0.25s ease;
+    }
+    @keyframes riffleLeft {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      30%  { transform: translate3d(-44px, -6px, 0) rotate(-12deg) scale(1.03); }
+      60%  { transform: translate3d(-18px, 3px, 0) rotate(-5deg) scale(1); }
+      100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+    }
+    @keyframes riffleRight {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      30%  { transform: translate3d(44px, 6px, 0) rotate(12deg) scale(1.03); }
+      60%  { transform: translate3d(18px, -3px, 0) rotate(5deg) scale(1); }
+      100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+    }
+    @keyframes riffleCenter {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+      45%      { transform: translate3d(0, -8px, 0) scale(1.05); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .deal-overlay { display: none !important; }
+    }
+
     /* Modals */
     .modal-bg {
       position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(4px);
@@ -600,6 +642,8 @@
     </div>
   </div>
 
+  <div id="dealOverlay" class="deal-overlay" aria-hidden="true"></div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, set, get, update, onValue, off, runTransaction, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -662,6 +706,10 @@
     let lastPeekTrigger = false;
     let prevHandCount = null;
     let handSortMode = "default";
+    let prevRoomStatus = null;
+    let prevWasStartAction = false;
+    let suppressNextDealAnim = false;
+    let dealTimers = [];
 
     const COLOR_RANK = { red: 0, yellow: 1, green: 2, blue: 3, teal: 0, pink: 1, orange: 2, purple: 3, wild: 4 };
     const VALUE_RANK = {
@@ -755,6 +803,94 @@
           { duration: 260, delay: i * 70, endScale: 0.78, endRotate: (i - (n - 1) / 2) * 4, endOpacity: 0.85 }
         );
       }
+    }
+
+    function clearDealIntro() {
+      dealTimers.forEach((t) => clearTimeout(t));
+      dealTimers = [];
+      const overlay = $("dealOverlay");
+      if (overlay) {
+        overlay.classList.remove("active");
+        overlay.innerHTML = "";
+      }
+    }
+
+    function playShuffleAndDealAnimation(side) {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const overlay = $("dealOverlay");
+      if (!overlay) return;
+      clearDealIntro();
+
+      const backHTML = renderCardBackHTML(side);
+      const stage = document.createElement("div");
+      stage.className = "deal-stage";
+      const stackCount = 7;
+      for (let i = 0; i < stackCount; i++) {
+        const card = document.createElement("div");
+        card.className = "deal-card";
+        card.innerHTML = backHTML;
+        const animName = i === 3 ? "riffleCenter" : (i % 2 === 0 ? "riffleLeft" : "riffleRight");
+        card.style.animation = `${animName} 0.42s cubic-bezier(0.22, 1, 0.36, 1) ${i * 22}ms 2`;
+        stage.appendChild(card);
+      }
+
+      const label = document.createElement("div");
+      label.className = "deal-label";
+      label.textContent = "Mengocok Kartu...";
+
+      overlay.appendChild(stage);
+      overlay.appendChild(label);
+
+      requestAnimationFrame(() => {
+        overlay.classList.add("active");
+      });
+
+      const shuffleDuration = 860;
+      const dealCount = 10;
+      const stagger = 55;
+      const flyDuration = 400;
+
+      dealTimers.push(setTimeout(() => {
+        if (!overlay.classList.contains("active")) return;
+        label.textContent = "Membagikan Kartu...";
+        stage.innerHTML = "";
+
+        const oppEl = $("opponentsRow");
+        const handEl = $("handScroll");
+        const oppRect = oppEl ? oppEl.getBoundingClientRect() : null;
+        const handRect = handEl ? handEl.getBoundingClientRect() : null;
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2;
+        const topY = oppRect && oppRect.height > 0 ? (oppRect.top + oppRect.height / 2 - cy) : -240;
+        const botY = handRect && handRect.height > 0 ? (handRect.top + handRect.height / 2 - cy) : 240;
+
+        for (let i = 0; i < dealCount; i++) {
+          const card = document.createElement("div");
+          card.className = "deal-card";
+          card.innerHTML = backHTML;
+          stage.appendChild(card);
+
+          const toTop = i % 2 === 0;
+          const spreadX = ((i % 5) - 2) * 26;
+          const targetY = toTop ? topY : botY;
+          const rot = (toTop ? -1 : 1) * (((i % 3) - 1) * 10);
+
+          dealTimers.push(setTimeout(() => {
+            requestAnimationFrame(() => {
+              card.style.transition = `transform ${flyDuration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${flyDuration}ms ease`;
+              card.style.transform = `translate3d(${spreadX}px, ${targetY}px, 0) scale(0.72) rotate(${rot}deg)`;
+              card.style.opacity = "0";
+            });
+          }, i * stagger));
+        }
+
+        const totalDealTime = (dealCount - 1) * stagger + flyDuration + 60;
+        dealTimers.push(setTimeout(() => {
+          label.style.opacity = "0";
+          overlay.classList.remove("active");
+          dealTimers.push(setTimeout(clearDealIntro, 360));
+        }, totalDealTime));
+      }, shuffleDuration));
     }
 
     function showErr(msg) { $("lobbyErr").textContent = msg || ""; }
@@ -879,6 +1015,10 @@
       currentRoom = null;
       latestRoomData = null;
       prevHandCount = null;
+      prevRoomStatus = null;
+      prevWasStartAction = false;
+      suppressNextDealAnim = false;
+      clearDealIntro();
       selectedIndices = [];
       isPeeking = false;
       localStorage.removeItem("uno_flip_room");
@@ -1061,6 +1201,9 @@
 
     function renderRoom(room) {
       if (room.status === "waiting") {
+        suppressNextDealAnim = false;
+        prevRoomStatus = "waiting";
+        prevWasStartAction = false;
         $("gameScreen").classList.remove("active");
         $("lobbyScreen").classList.add("active");
         $("joinCreateControls").style.display = "none";
@@ -1100,6 +1243,21 @@
       $("gameScreen").classList.add("active");
       const g = room.game;
       if (!g) return;
+
+      const isFreshStart = room.status === "playing"
+        && Array.isArray(g.discardPile) && g.discardPile.length === 1
+        && (g.lastAction || "").startsWith("Game dimulai!");
+      const shouldPlayDeal = !suppressNextDealAnim && (
+        prevRoomStatus === "waiting"
+        || (prevRoomStatus === "finished" && isFreshStart)
+        || (prevRoomStatus === "playing" && isFreshStart && !prevWasStartAction)
+      );
+      suppressNextDealAnim = false;
+      prevRoomStatus = room.status;
+      prevWasStartAction = isFreshStart;
+      if (shouldPlayDeal) {
+        playShuffleAndDealAnimation(g.side);
+      }
 
       document.body.classList.toggle("dark-side", g.side === "dark");
       $("roomPill").textContent = `ROOM: ${room.code}`;
@@ -1541,6 +1699,7 @@
     // Auto-rejoin room on refresh if still saved
     const savedRoom = localStorage.getItem("uno_flip_room");
     if (savedRoom && myId) {
+      suppressNextDealAnim = true;
       authReady.then(() => subscribeRoom(savedRoom));
     }
 

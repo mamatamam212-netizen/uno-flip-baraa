@@ -355,6 +355,16 @@
           </div>
           <div id="guestCardsBadge" style="display:none;text-align:center;font-size:12px;font-weight:800;color:#60a5fa;background:rgba(30,136,229,0.12);padding:7px 10px;border-radius:10px;">Kartu Awal: 5 kartu</div>
         </div>
+        <div id="initialSideBox" style="margin-bottom:12px;">
+          <div id="hostSidePicker" style="display:none;align-items:center;justify-content:space-between;gap:8px;background:rgba(148,163,184,0.1);padding:8px 12px;border-radius:10px;">
+            <span style="font-size:12px;font-weight:800;color:var(--muted);">Sisi Awal:</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="sort-chip init-side-chip active" data-side="light">☀️ Terang (Light)</button>
+              <button type="button" class="sort-chip init-side-chip" data-side="dark">🌙 Gelap (Dark)</button>
+            </div>
+          </div>
+          <div id="guestSideBadge" style="display:none;text-align:center;font-size:12px;font-weight:800;color:#a78bfa;background:rgba(139,92,246,0.12);padding:7px 10px;border-radius:10px;">Sisi Awal: Terang</div>
+        </div>
         <button id="btnStartGame" class="btn-success" style="width:100%;display:none;">Mulai Game (Min 2 Pemain)</button>
         <div id="waitHostHint" style="text-align:center;font-size:12px;color:var(--muted);font-weight:700;">Menunggu host memulai game...</div>
       </div>
@@ -862,6 +872,7 @@
         hostId: myId,
         status: "waiting",
         initialCards: 5,
+        initialSide: "light",
         players: { [myId]: { id: myId, name, order: 0, uno: false } }
       });
       subscribeRoom(code);
@@ -983,17 +994,18 @@
         players[p.id] = { ...p, order: i, uno: false };
       });
 
-      // Pick first non-wild card for Light Side start
-      let firstIdx = deck.findIndex((c) => !parseCardFace(c.light).isWild);
+      // Pick first non-wild card for chosen initial side
+      const initSide = room.initialSide === "dark" ? "dark" : "light";
+      let firstIdx = deck.findIndex((c) => !parseCardFace(c[initSide]).isWild);
       if (firstIdx < 0) firstIdx = 0;
       const firstCard = deck.splice(firstIdx, 1)[0];
-      const topFace = parseCardFace(firstCard.light);
+      const topFace = parseCardFace(firstCard[initSide]);
 
       await update(ref(db, `rooms/${room.code}`), {
         status: "playing",
         players,
         game: {
-          side: "light",
+          side: initSide,
           activeColor: topFace.color,
           mustDrawColor: null,
           pendingDraw: 0,
@@ -1030,6 +1042,14 @@
         $("guestCardsBadge").textContent = `Kartu Awal: ${initCount} kartu`;
         document.querySelectorAll(".init-card-chip").forEach((c) => {
           c.classList.toggle("active", Number(c.dataset.count) === initCount);
+        });
+
+        const initSide = room.initialSide === "dark" ? "dark" : "light";
+        $("hostSidePicker").style.display = isHost ? "flex" : "none";
+        $("guestSideBadge").style.display = isHost ? "none" : "block";
+        $("guestSideBadge").textContent = `Sisi Awal: ${initSide === "dark" ? "Gelap" : "Terang"}`;
+        document.querySelectorAll(".init-side-chip").forEach((c) => {
+          c.classList.toggle("active", c.dataset.side === initSide);
         });
 
         $("btnStartGame").style.display = isHost ? "block" : "none";
@@ -1470,6 +1490,14 @@
         if (!currentRoom || !latestRoomData || latestRoomData.hostId !== myId) return;
         const count = Number(chip.dataset.count);
         await update(ref(db, `rooms/${currentRoom}`), { initialCards: count });
+      };
+    });
+
+    document.querySelectorAll(".init-side-chip").forEach((chip) => {
+      chip.onclick = async () => {
+        if (!currentRoom || !latestRoomData || latestRoomData.hostId !== myId) return;
+        const side = chip.dataset.side === "dark" ? "dark" : "light";
+        await update(ref(db, `rooms/${currentRoom}`), { initialSide: side });
       };
     });
 

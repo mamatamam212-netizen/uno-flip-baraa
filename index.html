@@ -91,6 +91,8 @@
       .top-bar { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
       .top-bar .pill { padding: 4px 8px; font-size: 11px; }
       .top-bar .rules-btn { padding: 4px 8px; font-size: 11px; }
+      .opponents { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 8px; -webkit-overflow-scrolling: touch; justify-content: safe center; }
+      .opp-card { flex: 0 0 auto; min-width: 74px; padding: 5px 8px; }
     }
     .pill {
       padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 800;
@@ -880,8 +882,8 @@
         showErr("Game sudah dimulai.");
         return;
       }
-      if (!players[myId] && Object.keys(players).length >= 4) {
-        showErr("Room penuh (maksimal 4 pemain).");
+      if (!players[myId] && Object.keys(players).length >= 10) {
+        showErr("Room penuh (maksimal 10 pemain).");
         return;
       }
       if (!players[myId]) {
@@ -970,7 +972,10 @@
       const playerList = Object.values(room.players || {}).sort((a, b) => a.order - b.order);
       if (playerList.length < 2) return;
       const initCount = [5, 10, 15].includes(Number(room.initialCards)) ? Number(room.initialCards) : 5;
-      const deck = buildDualDeck();
+      let deck = buildDualDeck();
+      if (deck.length - (playerList.length * initCount) < 25 || (playerList.length > 6 && initCount >= 10)) {
+        deck = shuffle([...deck, ...buildDualDeck()]);
+      }
       const hands = {};
       const players = {};
       playerList.forEach((p, i) => {
